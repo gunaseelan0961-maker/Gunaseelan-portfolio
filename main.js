@@ -16,6 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initNavigation();
     initContactForm();
     initModals();
+    initGpsNavigation();
 });
 
 /* ==========================================================================
@@ -871,6 +872,358 @@ function showToast(message) {
             if (toast.parentNode) toast.parentNode.removeChild(toast);
         }, 300);
     }, 3500);
+}
+
+/* ==========================================================================
+   13. LIVE GPS LOCATION & HOME NAVIGATION (LEAFLET + OSRM)
+   ========================================================================== */
+const HOME_LOCATION = {
+    lat: 10.901522,
+    lng: 79.501199,
+    title: 'Home Location',
+    place: 'Perappadi, Tamil Nadu'
+};
+
+function initGpsNavigation() {
+    const mapEl = document.getElementById('gps-map');
+    const detectBtn = document.getElementById('detect-location-btn');
+    const recenterBtn = document.getElementById('recenter-map-btn');
+    const gmapsBtn = document.getElementById('google-maps-btn');
+    const wazeBtn = document.getElementById('waze-nav-btn');
+
+    if (!mapEl || !detectBtn) return;
+
+    const state = {
+        map: null,
+        homeMarker: null,
+        visitorMarker: null,
+        accuracyCircle: null,
+        routeLayer: null,
+        visitorCoords: null,
+        isDetecting: false
+    };
+
+    if (typeof L === 'undefined') {
+        mapEl.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:center;height:100%;padding:2rem;text-align:center;color:var(--text-muted);">
+                <div>
+                    <i class="fa-solid fa-map-location-dot" style="font-size:2rem;margin-bottom:0.75rem;color:var(--accent-rose);"></i>
+                    <p>Interactive map library failed to load. Please check your internet connection or use the Google Maps / Waze navigation buttons.</p>
+                </div>
+            </div>
+        `;
+        setGpsStatus('is-error', 'fa-triangle-exclamation', 'Map failed to load, but you can still detect GPS coordinates and open Google Maps or Waze.');
+    } else {
+        state.map = createGpsMap(mapEl);
+        state.homeMarker = addHomeMarker(state.map);
+
+        window.addEventListener('resize', () => {
+            if (state.map) state.map.invalidateSize();
+        });
+    }
+
+    detectBtn.addEventListener('click', () => {
+        if (state.isDetecting) return;
+        requestVisitorGps(state, detectBtn);
+    });
+
+    if (recenterBtn) {
+        recenterBtn.addEventListener('click', () => {
+            fitMapView(state);
+        });
+    }
+
+    if (gmapsBtn) {
+        gmapsBtn.addEventListener('click', () => {
+            if (!state.visitorCoords) {
+                showToast('📍 Opening Google Maps to Home Location. Detect your GPS first to lock your exact starting point.');
+            } else {
+                showToast('🗺️ Opening Google Maps Directions from your GPS location...');
+            }
+        });
+    }
+
+    if (wazeBtn) {
+        wazeBtn.addEventListener('click', () => {
+            showToast('🚗 Opening Waze navigation to Perappadi, Tamil Nadu...');
+        });
+    }
+}
+
+function createGpsMap(mapEl) {
+    const map = L.map(mapEl, {
+        center: [HOME_LOCATION.lat, HOME_LOCATION.lng],
+        zoom: 14,
+        scrollWheelZoom: false
+    });
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
+        maxZoom: 19
+    }).addTo(map);
+
+    return map;
+}
+
+function addHomeMarker(map) {
+    const homeIcon = L.divIcon({
+        className: 'gps-custom-marker',
+        html: '<div class="gps-marker-pin is-home"><i class="fa-solid fa-house" aria-hidden="true"></i></div>',
+        iconSize: [34, 34],
+        iconAnchor: [17, 34],
+        popupAnchor: [0, -34]
+    });
+
+    return L.marker([HOME_LOCATION.lat, HOME_LOCATION.lng], { icon: homeIcon })
+        .addTo(map)
+        .bindPopup(
+            `<strong>${HOME_LOCATION.title}</strong><br>${HOME_LOCATION.place}<br><small>${HOME_LOCATION.lat}, ${HOME_LOCATION.lng}</small>`
+        )
+        .openPopup();
+}
+
+function addOrUpdateVisitorMarker(state, lat, lng, accuracy) {
+    if (!state.map) return;
+
+    const visitorIcon = L.divIcon({
+        className: 'gps-custom-marker',
+        html: '<div class="gps-marker-pulse"><div class="gps-marker-pin is-visitor"><i class="fa-solid fa-location-arrow" aria-hidden="true"></i></div></div>',
+        iconSize: [34, 34],
+        iconAnchor: [17, 34],
+        popupAnchor: [0, -34]
+    });
+
+    const popupHtml = `<strong>Your Current Location</strong><br><small>${lat.toFixed(6)}, ${lng.toFixed(6)}</small>`;
+
+    if (state.visitorMarker) {
+        state.visitorMarker.setLatLng([lat, lng]).setPopupContent(popupHtml);
+    } else {
+        state.visitorMarker = L.marker([lat, lng], { icon: visitorIcon })
+            .addTo(state.map)
+            .bindPopup(popupHtml);
+    }
+
+    if (state.accuracyCircle) {
+        state.map.removeLayer(state.accuracyCircle);
+    }
+    if (typeof accuracy === 'number' && accuracy > 0 && accuracy < 5000) {
+        state.accuracyCircle = L.circle([lat, lng], {
+            radius: accuracy,
+            color: '#3b82f6',
+            fillColor: '#3b82f6',
+            fillOpacity: 0.12,
+            weight: 1
+        }).addTo(state.map);
+    }
+}
+
+function fitMapView(state) {
+    if (!state.map) return;
+
+    if (state.routeLayer) {
+        state.map.fitBounds(state.routeLayer.getBounds(), { padding: [50, 50], maxZoom: 15, animate: true });
+        return;
+    }
+
+    if (state.visitorCoords) {
+        const bounds = L.latLngBounds([
+            [state.visitorCoords.lat, state.visitorCoords.lng],
+            [HOME_LOCATION.lat, HOME_LOCATION.lng]
+        ]);
+        state.map.fitBounds(bounds, { padding: [55, 55], maxZoom: 15, animate: true });
+        return;
+    }
+
+    state.map.setView([HOME_LOCATION.lat, HOME_LOCATION.lng], 14, { animate: true });
+}
+
+function requestVisitorGps(state, detectBtn) {
+    if (!navigator.geolocation) {
+        setGpsStatus('is-error', 'fa-circle-xmark', 'Geolocation is not supported by your browser.');
+        showToast('❌ Geolocation is not supported by this browser.');
+        return;
+    }
+
+    if (window.isSecureContext === false) {
+        setGpsStatus('is-error', 'fa-lock', 'GPS access requires a secure HTTPS connection (or localhost).');
+        showToast('🔒 Please access this page over HTTPS to use GPS.');
+        return;
+    }
+
+    state.isDetecting = true;
+    const originalHtml = detectBtn.innerHTML;
+    detectBtn.disabled = true;
+    detectBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>Detecting GPS...</span>';
+    setGpsStatus('is-loading', 'fa-satellite-dish', 'Requesting GPS permission and detecting your coordinates...');
+    hideRouteWarning();
+
+    navigator.geolocation.getCurrentPosition(
+        async (position) => {
+            const { latitude, longitude, accuracy } = position.coords;
+            state.visitorCoords = { lat: latitude, lng: longitude, accuracy };
+
+            updateVisitorCoordsUI(latitude, longitude, accuracy);
+            updateGoogleMapsOrigin(latitude, longitude);
+            addOrUpdateVisitorMarker(state, latitude, longitude, accuracy);
+            fitMapView(state);
+
+            setGpsStatus('is-success', 'fa-circle-check', 'Location detected! Calculating driving route to Perappadi, Tamil Nadu...');
+            showToast('📍 Your GPS location was detected!');
+
+            await fetchAndRenderRoute(state, latitude, longitude);
+
+            state.isDetecting = false;
+            detectBtn.disabled = false;
+            detectBtn.innerHTML = '<i class="fa-solid fa-rotate" aria-hidden="true"></i><span>Refresh My Location</span>';
+        },
+        (error) => {
+            const message = mapGeolocationError(error);
+            setGpsStatus('is-error', 'fa-triangle-exclamation', message);
+            showToast(`⚠️ ${message}`);
+
+            state.isDetecting = false;
+            detectBtn.disabled = false;
+            detectBtn.innerHTML = originalHtml;
+        },
+        {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 0
+        }
+    );
+}
+
+function mapGeolocationError(error) {
+    if (!error) return 'Unable to retrieve your location.';
+    switch (error.code) {
+        case error.PERMISSION_DENIED:
+            return 'GPS permission denied. Please allow location access in your browser settings and try again.';
+        case error.POSITION_UNAVAILABLE:
+            return 'Location information is unavailable. Please ensure GPS/Location services are enabled on your device.';
+        case error.TIMEOUT:
+            return 'Location request timed out. Please move to an area with better signal and try again.';
+        default:
+            return 'An unknown error occurred while detecting your location.';
+    }
+}
+
+async function fetchAndRenderRoute(state, originLat, originLng) {
+    const distEl = document.getElementById('route-distance');
+    const durEl = document.getElementById('route-duration');
+
+    if (distEl) distEl.textContent = 'Calculating...';
+    if (durEl) durEl.textContent = 'Calculating...';
+
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${HOME_LOCATION.lng},${HOME_LOCATION.lat}?overview=full&geometries=geojson`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+    try {
+        const response = await fetch(osrmUrl, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+            throw new Error(`OSRM HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+        if (data.code !== 'Ok' || !Array.isArray(data.routes) || data.routes.length === 0) {
+            throw new Error('No drivable route found');
+        }
+
+        const route = data.routes[0];
+        const coords = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+
+        if (state.map) {
+            if (state.routeLayer) {
+                state.map.removeLayer(state.routeLayer);
+            }
+            state.routeLayer = L.polyline(coords, {
+                color: '#06b6d4',
+                weight: 5,
+                opacity: 0.9,
+                lineJoin: 'round'
+            }).addTo(state.map);
+
+            fitMapView(state);
+        }
+
+        if (distEl) distEl.textContent = formatRouteDistance(route.distance);
+        if (durEl) durEl.textContent = formatRouteDuration(route.duration);
+
+        hideRouteWarning();
+        setGpsStatus('is-success', 'fa-circle-check', 'Location detected and driving route ready. Use Google Maps or Waze for turn-by-turn navigation.');
+    } catch (err) {
+        clearTimeout(timeoutId);
+
+        if (state.map && state.routeLayer) {
+            state.map.removeLayer(state.routeLayer);
+            state.routeLayer = null;
+        }
+        fitMapView(state);
+
+        if (distEl) distEl.textContent = 'Unavailable';
+        if (durEl) durEl.textContent = 'Unavailable';
+
+        showRouteWarning('Route calculation via OSRM failed or no driving route is available between these points. Both markers remain visible on the map, and you can still use Google Maps or Waze.');
+        setGpsStatus('is-success', 'fa-circle-check', 'Your GPS location is detected on the map, though automatic route drawing could not complete.');
+    }
+}
+
+function formatRouteDistance(meters) {
+    if (typeof meters !== 'number' || Number.isNaN(meters)) return '--';
+    if (meters < 1000) return `${Math.round(meters)} m`;
+    return `${(meters / 1000).toFixed(1)} km`;
+}
+
+function formatRouteDuration(seconds) {
+    if (typeof seconds !== 'number' || Number.isNaN(seconds)) return '--';
+    const totalMinutes = Math.max(1, Math.round(seconds / 60));
+    if (totalMinutes < 60) return `${totalMinutes} min`;
+    const hours = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    return mins > 0 ? `${hours} hr ${mins} min` : `${hours} hr`;
+}
+
+function updateVisitorCoordsUI(lat, lng, accuracy) {
+    const coordsCard = document.getElementById('visitor-coords-card');
+    const latEl = document.getElementById('visitor-lat');
+    const lngEl = document.getElementById('visitor-lng');
+    const accEl = document.getElementById('gps-accuracy-pill');
+
+    if (latEl) latEl.textContent = lat.toFixed(6);
+    if (lngEl) lngEl.textContent = lng.toFixed(6);
+    if (coordsCard) coordsCard.hidden = false;
+
+    if (accEl && typeof accuracy === 'number') {
+        accEl.textContent = `±${Math.round(accuracy)} m`;
+        accEl.hidden = false;
+    }
+}
+
+function updateGoogleMapsOrigin(lat, lng) {
+    const gmapsBtn = document.getElementById('google-maps-btn');
+    if (!gmapsBtn) return;
+    gmapsBtn.href = `https://www.google.com/maps/dir/?api=1&origin=${lat},${lng}&destination=${HOME_LOCATION.lat},${HOME_LOCATION.lng}&travelmode=driving`;
+}
+
+function setGpsStatus(variant, iconClass, htmlMessage) {
+    const box = document.getElementById('gps-status-box');
+    if (!box) return;
+    box.className = `gps-status-box ${variant || ''}`.trim();
+    box.innerHTML = `<i class="fa-solid ${iconClass}" aria-hidden="true"></i><span>${htmlMessage}</span>`;
+}
+
+function showRouteWarning(message) {
+    const warnEl = document.getElementById('route-status-msg');
+    const textEl = document.getElementById('route-status-text');
+    if (textEl) textEl.textContent = message;
+    if (warnEl) warnEl.hidden = false;
+}
+
+function hideRouteWarning() {
+    const warnEl = document.getElementById('route-status-msg');
+    if (warnEl) warnEl.hidden = true;
 }
 
 
