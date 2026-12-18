@@ -226,6 +226,9 @@
     <!-- Font Awesome Icons (Existing) -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
+    <!-- Leaflet.js Map Stylesheet (OpenStreetMap Integration) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+
     <!-- Main Stylesheet (Existing) -->
     <link rel="stylesheet" href="css/style.css">
 </head>
@@ -262,6 +265,7 @@
                     <li><a href="#interactive-calc" class="nav-link">GPA Calculator</a></li>
                     <li><a href="#education" class="nav-link">Education</a></li>
                     <li><a href="#contact" class="nav-link">Contact</a></li>
+                    <li><a href="#gps-navigation" class="nav-link">Location</a></li>
                 </ul>
             </nav>
 
@@ -1376,6 +1380,150 @@
             </div>
         </section>
 
+        <!-- =====================================================================
+             LIVE GPS LOCATION & HOME NAVIGATION SECTION
+             ===================================================================== -->
+        <section class="gps-section" id="gps-navigation" role="region" aria-label="Live GPS Location and Home Navigation">
+            <div class="container">
+                <div class="section-header">
+                    <span class="section-tag"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> Live GPS & Navigation</span>
+                    <h2 class="section-title">Home Location & <span class="gradient-text">Live Navigation</span></h2>
+                    <p class="section-subtitle">Detect your current GPS location, view the route on an interactive OpenStreetMap, and launch turn-by-turn directions to my home.</p>
+                </div>
+
+                <div class="gps-grid">
+                    <!-- Controls & Navigation Panel -->
+                    <div class="gps-controls-panel glass-card">
+                        <!-- Fixed Destination Card -->
+                        <div class="gps-location-card gps-destination-card">
+                            <div class="gps-card-head">
+                                <span class="gps-badge gps-badge-home">
+                                    <i class="fa-solid fa-house" aria-hidden="true"></i> Fixed Destination
+                                </span>
+                                <span class="gps-coords-pill">10.901522, 79.501199</span>
+                            </div>
+                            <h3 class="gps-card-title">Home Location</h3>
+                            <p class="gps-card-sub">
+                                <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                                Perappadi, Tamil Nadu, India
+                            </p>
+                        </div>
+
+                        <!-- Visitor Current Location Controls -->
+                        <div class="gps-location-card gps-visitor-card">
+                            <div class="gps-card-head">
+                                <span class="gps-badge gps-badge-visitor">
+                                    <i class="fa-solid fa-street-view" aria-hidden="true"></i> Your GPS Location
+                                </span>
+                                <span class="gps-accuracy-pill" id="gps-accuracy-pill" hidden></span>
+                            </div>
+
+                            <button type="button" id="detect-location-btn" class="btn btn-primary btn-glow gps-detect-btn">
+                                <i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i>
+                                <span>Detect My Location</span>
+                            </button>
+
+                            <div class="gps-status-box" id="gps-status-box" role="status" aria-live="polite">
+                                <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                                <span>Click <strong>Detect My Location</strong> to request browser GPS access and calculate your route.</span>
+                            </div>
+
+                            <div class="gps-coords-grid" id="visitor-coords-card" hidden>
+                                <div class="gps-coord-item">
+                                    <span class="gps-coord-label">Latitude</span>
+                                    <span class="gps-coord-value" id="visitor-lat">--</span>
+                                </div>
+                                <div class="gps-coord-item">
+                                    <span class="gps-coord-label">Longitude</span>
+                                    <span class="gps-coord-value" id="visitor-lng">--</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Route Metrics (OSRM) -->
+                        <div class="gps-route-metrics" id="route-metrics">
+                            <div class="gps-metric-box">
+                                <div class="gps-metric-icon">
+                                    <i class="fa-solid fa-route" aria-hidden="true"></i>
+                                </div>
+                                <div>
+                                    <span class="gps-metric-label">Route Distance</span>
+                                    <strong class="gps-metric-value" id="route-distance">--</strong>
+                                </div>
+                            </div>
+                            <div class="gps-metric-box">
+                                <div class="gps-metric-icon gps-metric-icon-time">
+                                    <i class="fa-solid fa-clock" aria-hidden="true"></i>
+                                </div>
+                                <div>
+                                    <span class="gps-metric-label">Est. Travel Time</span>
+                                    <strong class="gps-metric-value" id="route-duration">--</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="gps-route-warning" id="route-status-msg" role="alert" hidden>
+                            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                            <span id="route-status-text"></span>
+                        </div>
+
+                        <!-- External Turn-by-Turn Navigation Actions -->
+                        <div class="gps-nav-actions">
+                            <a id="google-maps-btn"
+                               class="btn gps-btn-gmaps"
+                               href="https://www.google.com/maps/dir/?api=1&destination=10.901522,79.501199&travelmode=driving"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               aria-label="Navigate with Google Maps to Home Location in Perappadi, Tamil Nadu">
+                                <i class="fa-solid fa-map-location-dot" aria-hidden="true"></i>
+                                <span>Navigate with Google Maps</span>
+                            </a>
+
+                            <a id="waze-nav-btn"
+                               class="btn gps-btn-waze"
+                               href="https://waze.com/ul?ll=10.901522,79.501199&navigate=yes"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               aria-label="Navigate with Waze to Home Location in Perappadi, Tamil Nadu">
+                                <i class="fa-brands fa-waze" aria-hidden="true"></i>
+                                <span>Navigate with Waze</span>
+                            </a>
+                        </div>
+
+                        <p class="gps-privacy-note">
+                            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                            <span>Privacy-first: GPS permission is requested only when you click Detect, runs strictly in your browser, and is never stored on any server.</span>
+                        </p>
+                    </div>
+
+                    <!-- Interactive Leaflet Map Panel -->
+                    <div class="gps-map-panel glass-card">
+                        <div class="gps-map-header">
+                            <div class="gps-legend" aria-label="Map Legend">
+                                <span class="gps-legend-item">
+                                    <span class="gps-dot gps-dot-visitor" aria-hidden="true"></span> Your Location
+                                </span>
+                                <span class="gps-legend-item">
+                                    <span class="gps-dot gps-dot-home" aria-hidden="true"></span> Home (Perappadi)
+                                </span>
+                                <span class="gps-legend-item">
+                                    <span class="gps-line-sample" aria-hidden="true"></span> Driving Route
+                                </span>
+                            </div>
+
+                            <button type="button" id="recenter-map-btn" class="btn btn-secondary btn-sm gps-recenter-btn" title="Fit map markers">
+                                <i class="fa-solid fa-compress" aria-hidden="true"></i> Fit Map
+                            </button>
+                        </div>
+
+                        <div class="gps-map-wrapper">
+                            <div id="gps-map" role="application" aria-label="Interactive OpenStreetMap showing Home Location in Perappadi, Tamil Nadu and visitor GPS location"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
     </main>
 
     <!-- =========================================================================
@@ -1404,6 +1552,7 @@
                         <li><a href="#certificates">Certificates</a></li>
                         <li><a href="#interactive-calc">GPA Calculator</a></li>
                         <li><a href="#contact">Contact</a></li>
+                        <li><a href="#gps-navigation">Live GPS Navigation</a></li>
                     </ul>
                 </div>
 
@@ -1446,6 +1595,9 @@
 
     <!-- Toast Notification Container -->
     <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+    <!-- Leaflet.js Map Engine (OpenStreetMap Integration) -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 
     <!-- Core Scripts (Existing) -->
     <script src="js/data.js"></script>
